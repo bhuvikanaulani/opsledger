@@ -1584,3 +1584,21 @@ body.panel-open {
         transition-duration: 0.01ms !important;
     }
 }
+
+#openScenarios {
+    background: var(--cobalt);
+    color: white;
+    border-color: var(--cobalt);
+    font-weight: 600;
+}
+
+#openScenarios:hover {
+    background: var(--cobalt-dark);
+    border-color: var(--cobalt-dark);
+}
+
+#openScenarios kbd {
+    background: rgba(255, 255, 255, 0.15);
+    color: white;
+    border-color: rgba(255, 255, 255, 0.3);
+}
