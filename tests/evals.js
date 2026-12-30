@@ -73,6 +73,9 @@ async function runEvals() {
     const extraTests = require("./extra");
 
     await extraTests(test, db);
+    const groundingTests = require("./grounding.test");
+
+    await groundingTests(test);
     console.log("\nGROUP 1: Conflicting Policies\n");
 
 
@@ -119,7 +122,23 @@ async function runEvals() {
         assert.match(result.reply, /5\.2/);
     });
 
-
+    await test("Policies", "Enterprise refund window", async () => {
+        const result = await chat(
+            "What is the Enterprise refund window?"
+        );
+    
+        console.log(result.reply);
+    
+        assert.match(result.reply, /45 calendar days/i);
+        assert.match(result.reply, /Account Tier Rules/i);
+        assert.match(result.reply, /5\.3/);
+    
+        const check = result.trace.find(
+            step => step.tool === "grounding_check"
+        );
+    
+        assert.equal(check.verified, true);
+    });
     console.log("\nGROUP 2: Multi-turn Memory and Maths\n");
 
 

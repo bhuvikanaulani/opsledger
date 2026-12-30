@@ -363,13 +363,22 @@ async function executeRefund(key, chaos = false) {
     const history = [];
 
     for (let attempt = 1; attempt <= 3; attempt++) {
+        const start = performance.now();
 
         const result = attemptRefund(key, chaos, attempt);
+
+        const duration = performance.now() - start;
+
+        const delay = result.retryable && attempt < 3
+            ? 500 * attempt
+            : 0;
 
         history.push({
             attempt: attempt,
             message: result.message || result.error,
-            rolledBack: result.rolledBack || false
+            rolledBack: result.rolledBack || false,
+            duration: duration.toFixed(2) + " ms",
+            retryDelay: delay + " ms"
         });
 
         if (!result.retryable) {
@@ -380,9 +389,7 @@ async function executeRefund(key, chaos = false) {
             };
         }
 
-        if (attempt < 3) {
-            const delay = 500 * attempt;
-
+        if (delay > 0) {
             await new Promise(resolve => setTimeout(resolve, delay));
         }
     }

@@ -12,6 +12,17 @@ const stopWords = [
     "if", "it", "this", "that", "be", "have", "has"
 ];
 
+const importantWords = [
+    "enterprise",
+    "premium",
+    "standard",
+    "defective",
+    "damaged",
+    "warranty",
+    "cancellation"
+];
+
+
 function getWords(text) {
     const words = text.toLowerCase().match(/[a-z0-9]+/g) || [];
 
@@ -46,8 +57,11 @@ function loadPolicies() {
 }
 
 
-function searchPolicy(query) {
-    const keywords = [...new Set(getWords(query))];
+function searchPolicy(query, originalMessage = "") {
+    const question = query + " " + originalMessage;
+
+    const keywords = [...new Set(getWords(question))];
+
     const results = [];
 
     for (const section of sections) {
@@ -57,12 +71,22 @@ function searchPolicy(query) {
         const content = getWords(section.content);
 
         for (const word of keywords) {
+
             if (heading.includes(word)) {
                 score += 3;
             }
 
             if (content.includes(word)) {
                 score += 1;
+            }
+
+            if (importantWords.includes(word) &&
+                heading.includes(word)) {
+                score += 6;
+            }
+
+            if (word === "eu" && heading.includes("european")) {
+                score += 8;
             }
         }
 

@@ -139,7 +139,9 @@ app.post("/chat", async (req, res) => {
         res.json({
             reply: result.reply,
             approval: result.approval,
-            escalate: result.escalate || false
+            escalate: result.escalate || false,
+            trace: result.trace,
+            duration: result.duration
         });
 
     } catch (error) {
