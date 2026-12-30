@@ -6,3 +6,5 @@ __pycache__/
 *.db-*
 *.sqlite*
 .pytest_cache/
+node_modules/
+npm-debug.log*
