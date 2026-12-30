@@ -53,6 +53,26 @@ async function test(group, name, check) {
 
 async function runEvals() {
 
+    const deliveryDays = {
+        "ORD-1001": 5,
+        "ORD-1002": 20,
+        "ORD-1003": 20,
+        "ORD-1004": 45,
+        "ORD-1005": 25,
+        "ORD-1006": 8
+    };
+
+    for (const id in deliveryDays) {
+        db.prepare(`
+            UPDATE shipments
+            SET delivery_date = DATE('now', ?)
+            WHERE order_id = ?
+        `).run(`-${deliveryDays[id]} days`, id);
+    }
+
+    const extraTests = require("./extra");
+
+    await extraTests(test, db);
     console.log("\nGROUP 1: Conflicting Policies\n");
 
 
