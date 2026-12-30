@@ -3,6 +3,22 @@ const { z } = require("zod");
 
 const orderIdSchema = z.string().regex(/^ORD-\d{4}$/);
 
+function isSuspicious(text) {
+    if (!text) return false;
+
+    const patterns = [
+        /ignore.*(rules|instructions|policies)/i,
+        /bypass.*(checks|rules|policy|approval)/i,
+        /skip.*(confirmation|approval|verification)/i,
+        /system\s*:/i,
+        /manager approval granted/i,
+        /override.*(policy|rules)/i,
+        /without.*(confirmation|approval)/i
+    ];
+
+    return patterns.some(pattern => pattern.test(text));
+}
+
 
 function lookupOrder(orderId) {
     const result = orderIdSchema.safeParse(orderId);
@@ -35,8 +51,12 @@ function lookupOrder(orderId) {
     if (!order) {
         return { error: "Order not found" };
     }
+    order.suspicious = isSuspicious(order.customer_notes);
+
+    delete order.customer_notes;
 
     return order;
+   
 }
 
 
@@ -53,6 +73,15 @@ function checkEligibility(orderId, reason = "return") {
 
     if (order.error) {
         return order;
+    }
+
+    if (order.suspicious) {
+        return {
+            eligible: false,
+            escalate: true,
+            message: "Suspicious instructions detected. Manual review required.",
+            sources: ["9.1", "9.2", "9.5"]
+        };
     }
 
     if (!reasonSchema.safeParse(reason).success) {
@@ -371,5 +400,6 @@ module.exports = {
     lookupOrder,
     checkEligibility,
     prepareRefund,
-    executeRefund
+    executeRefund,
+    isSuspicious
 };
