@@ -13,42 +13,80 @@ const db = require("../backend/database");
 
 const {
     prepareRefund,
-    executeRefund
+    executeRefund,
+    lookupOrder
 } = require("../backend/tools");
 
 
-try {
-    const request = prepareRefund("ORD-1002");
+async function runTests() {
+    try {
+        const request = prepareRefund("ORD-1002");
 
-    console.log("Approval request:", request);
+        assert.equal(request.refund, 359910);
 
-    assert.equal(request.refund, 359910);
+        const first = await executeRefund(request.idempotencyKey);
+        const second = await executeRefund(request.idempotencyKey);
 
-    const first = executeRefund(request.idempotencyKey);
+        assert.equal(first.success, true);
+        assert.equal(second.duplicate, true);
 
-    console.log("First attempt:", first);
+        const count = db.prepare(`
+            SELECT COUNT(*) AS total
+            FROM refunds
+            WHERE order_id = 'ORD-1002'
+        `).get();
 
-    assert.equal(first.success, true);
+        assert.equal(count.total, 1);
 
-    const second = executeRefund(request.idempotencyKey);
+        console.log("Test 1: Duplicate prevention passed");
 
-    console.log("Second attempt:", second);
 
-    assert.equal(second.duplicate, true);
+        const request2 = prepareRefund("ORD-1006");
 
-    const count = db.prepare(`
-        SELECT COUNT(*) AS total
-        FROM refunds
-        WHERE order_id = 'ORD-1002'
-    `).get();
+        const recovery = await executeRefund(
+            request2.idempotencyKey, true
+        );
 
-    console.log("Total refunds for ORD-1002:", count.total);
+        console.log(recovery);
 
-    assert.equal(count.total, 1);
+        assert.equal(recovery.success, true);
+        assert.equal(recovery.history.length, 2);
+        assert.equal(recovery.history[0].message, "503 Service Unavailable");
 
-    console.log("Duplicate refund prevention passed");
+        console.log("Test 2: Temporary failure recovery passed");
 
-} finally {
-    db.close();
-    fs.rmSync(folder, { recursive: true, force: true });
+
+        const request3 = prepareRefund("ORD-1007");
+
+        const failure = await executeRefund(
+            request3.idempotencyKey, true
+        );
+
+        console.log(failure);
+
+        const order = lookupOrder("ORD-1007");
+
+        assert.equal(failure.success, false);
+        assert.equal(failure.escalate, true);
+        assert.equal(failure.history.length, 3);
+        assert.equal(order.status, "Processing");
+        assert.equal(order.refund_id, null);
+
+        for (const attempt of failure.history) {
+            assert.equal(attempt.rolledBack, true);
+        }
+
+        console.log("Test 3: Refund timeout rollback passed");
+
+        console.log("All 3 tests passed");
+
+    } finally {
+        db.close();
+        fs.rmSync(folder, { recursive: true, force: true });
+    }
 }
+
+runTests().catch(error => {
+    console.error(error);
+    process.exitCode = 1;
+});

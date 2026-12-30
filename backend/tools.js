@@ -221,7 +221,7 @@ function prepareRefund(orderId, reason = "return") {
     };
 }
 
-function executeRefund(key) {
+function attemptRefund(key, chaos, attempt) {
     if (!z.string().uuid().safeParse(key).success) {
         return { error: "Invalid approval key" };
     }
@@ -253,6 +253,10 @@ function executeRefund(key) {
     }
 
     try {
+        if (chaos && request.orderId === "ORD-1006" && attempt === 1) {
+            throw new Error("503 Service Unavailable");
+        }
+    
         db.exec("BEGIN IMMEDIATE");
 
         const result = checkEligibility(
@@ -278,6 +282,10 @@ function executeRefund(key) {
                 SET status = 'Cancelled'
                 WHERE order_id = ?
             `).run(request.orderId);
+        
+            if (chaos && request.orderId === "ORD-1007") {
+                throw new Error("Refund timeout");
+            }
         }
 
         db.prepare(`
@@ -303,20 +311,62 @@ function executeRefund(key) {
         };
 
     } catch (error) {
+        let rolledBack = false;
+    
         if (db.isTransaction) {
             db.exec("ROLLBACK");
+            rolledBack = true;
         }
-
-        console.error(error.message);
-
+    
+        const temporary = error.message === "503 Service Unavailable"
+            || error.message === "Refund timeout";
+    
         return {
             success: false,
-            message: "Refund failed. Please contact support."
+            retryable: temporary,
+            rolledBack: rolledBack,
+            message: temporary ? error.message : "Database operation failed"
         };
     }
 }
 
+async function executeRefund(key, chaos = false) {
+    const history = [];
 
+    for (let attempt = 1; attempt <= 3; attempt++) {
+
+        const result = attemptRefund(key, chaos, attempt);
+
+        history.push({
+            attempt: attempt,
+            message: result.message || result.error,
+            rolledBack: result.rolledBack || false
+        });
+
+        if (!result.retryable) {
+            return {
+                ...result,
+                history: history,
+                escalate: result.success === false
+            };
+        }
+
+        if (attempt < 3) {
+            const delay = 500 * attempt;
+
+            await new Promise(resolve => setTimeout(resolve, delay));
+        }
+    }
+
+    pendingApprovals.delete(key);
+
+    return {
+        success: false,
+        escalate: true,
+        message: "Refund failed after 3 attempts. Human review required.",
+        history: history
+    };
+}
 module.exports = {
     lookupOrder,
     checkEligibility,
